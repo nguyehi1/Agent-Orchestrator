@@ -1,0 +1,9 @@
+id: 2026-10-28-coffeenext-review-design-style-guide-i
+project: coffeenext
+lane: build
+goal: Review the design and style guide I added in design/. Produce a prioritization plan, plus an architecture
+  diagram and a flow diagram, for my review.
+pre_approved: []
+decisions: []
+git: none
+budget_usd: 5

@@ -1,0 +1,32 @@
+# {{PROJECT}}
+
+A new build project in the workspace. A small agent squad builds it, led by the `/lead` skill
+([.claude/skills/lead/SKILL.md](.claude/skills/lead/SKILL.md)). The owner decides at the hard stops:
+the first spec, the first architecture, the completion of every build or fix, merge and release.
+The workspace orchestrator (`../01. Orchestrator/`) starts runs from task briefs; `/lead` also works
+interactively.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `design/` | The owner's wireframes and reference images. **Binding.** |
+| `artifacts/prd.md` | The spec: users, stories, acceptance criteria, metrics, scope |
+| `artifacts/architecture.md` | Stack, data model, boundaries, build plan; ADRs beside it |
+| `artifacts/status.md` | What is approved, decisions, what is built, what is open |
+| `assessment.md` | The approved assessment from the Assessment project, if this project came through it |
+| `.claude/agents/` | product-manager, architect, engineer, qa-engineer (add kit specialists when needed) |
+| `skills/`, `templates/`, `constitution/` | Playbooks, artifact templates and principles the agents read |
+
+## Checks
+
+None yet. The first build slice sets up the stack and records its test and build commands here.
+
+## Rules
+
+1. **The owner's design and decisions are binding.** A conflict with them is a decision card, never a silent change.
+2. **Artifacts, not chat.** Work is handed off through the files above.
+3. **QA back to the engineer runs at most two rounds**, then the owner decides.
+4. **Market, competitor, pricing, demand, benefit and metric questions go to Assessment** (`/research {{SLUG}} <question>`). This squad only builds.
+5. **Say what was not verified.** Never claim a check passed without running it.
+6. Never merge, release or change a version.

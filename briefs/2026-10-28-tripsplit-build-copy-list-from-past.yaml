@@ -1,0 +1,14 @@
+id: 2026-10-28-tripsplit-build-copy-list-from-past
+project: tripsplit
+lane: feature
+goal: Build copy list from a past trip (copy-list-from-past-trip)
+pre_approved: []
+decisions:
+- 'Copy item names only, as new open rows: no bought/claimed status, no expenses, no members. Treated as a reusable,
+  user-customized template (owner decision 2026-10-16).'
+- Requirements are already scoped in docs/features/copy-list-from-past-trip/requirements.md; redesign-ui has shipped
+  so its empty-state base styling is available.
+- Run the mandatory early compliance/security review before design proceeds (user-generated free text moves between
+  trips).
+git: none
+budget_usd: 8

@@ -1,0 +1,48 @@
+tasks:
+- id: 2026-10-28-tripsplit-build-copy-list-from-past
+  project: tripsplit
+  about: null
+  lane: feature
+  slug: build-copy-list-from-past
+  goal: Build copy list from a past trip (copy-list-from-past-trip)
+  status: queued
+  brief: briefs/2026-10-28-tripsplit-build-copy-list-from-past.yaml
+  created: '2026-10-28T11:28:55'
+  runs: []
+  session_id: null
+  cwd: null
+  branch: null
+  cost_usd: 0.0
+  report: null
+- id: 2026-10-28-homecrunch-review-design-style-guide-i
+  project: homecrunch
+  about: null
+  lane: build
+  slug: review-design-style-guide-i
+  goal: Review the design and style guide I added in design/. Produce a prioritization plan, plus an architecture
+    diagram and a flow diagram, for my review.
+  status: queued
+  brief: briefs/2026-10-28-homecrunch-review-design-style-guide-i.yaml
+  created: '2026-10-28T11:28:55'
+  runs: []
+  session_id: null
+  cwd: null
+  branch: null
+  cost_usd: 0.0
+  report: null
+- id: 2026-10-28-coffeenext-review-design-style-guide-i
+  project: coffeenext
+  about: null
+  lane: build
+  slug: review-design-style-guide-i
+  goal: Review the design and style guide I added in design/. Produce a prioritization plan, plus an architecture
+    diagram and a flow diagram, for my review.
+  status: queued
+  brief: briefs/2026-10-28-coffeenext-review-design-style-guide-i.yaml
+  created: '2026-10-28T11:28:55'
+  runs: []
+  session_id: null
+  cwd: null
+  branch: null
+  cost_usd: 0.0
+  report: null

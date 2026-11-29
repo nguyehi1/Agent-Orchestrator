@@ -1,0 +1,10 @@
+id: 2026-10-28-tripsplit-pre-existing-list-item-input
+project: tripsplit
+lane: fix
+goal: Fix the pre-existing list-item input-validation gap described in the security reviewer's report for task 2026-10-28-tripsplit-build-copy-list-from-past
+  (kept out of tracked docs on purpose; read it from that run's report, do not write the details into public docs
+  or the brief).
+pre_approved: []
+decisions: []
+git: none
+budget_usd: 8

@@ -1,0 +1,11 @@
+id: 2026-10-28-homecrunch-review-design-style-guide-i
+project: homecrunch
+lane: build
+goal: Review the design and style guide I added in design/. Produce a prioritization plan, plus an architecture
+  diagram and a flow diagram, for my review.
+pre_approved: []
+decisions:
+- 'Light mode only for the first release. Dark mode is a future feature: list it in the prioritization plan as deferred,
+  and do not start it until the owner confirms.'
+git: none
+budget_usd: 5

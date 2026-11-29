@@ -1,0 +1,75 @@
+# Routing table and per-project rules for the workspace orchestrator.
+# Paths are relative to this folder. launch.py reads this file; PLAN.md (workspace root) explains it.
+
+review_window: "16:30"
+worktree_root: "../.worktrees"          # one git worktree per task: <root>/<project>/<slug>
+
+defaults:
+  budget_usd: 5                         # per run; a brief can raise or lower it
+  permission_mode: acceptEdits          # never bypassPermissions
+  git: none                             # none | branch-and-draft-pr
+  base_tools: [Agent, Read, Write, Edit, Glob, Grep, TodoWrite]
+  git_read_tools: ["Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)"]
+  git_write_tools: ["Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)", "Bash(git switch:*)", "Bash(gh pr create:*)", "Bash(gh pr view:*)"]
+
+projects:
+  assessment:
+    path: "../00. Assessment"
+    isolation: in-place                 # research answers and assessments land in the main checkout
+    lanes:
+      assess: "/assess"
+      research: "/research"
+    owns_questions: [market, competitors, pricing, demand, benefits, metrics]
+    status: {kind: assessment-ideas, path: projects}   # one state.yaml per idea; read by `launch.py overview`
+    hard_stops: [checkpoint-1-solution-selection, gate-a]
+    caps: {assess_calls: 16, research_calls: 3, fixups_per_note: 1}
+    budget_usd: 4
+    tools: [WebSearch, WebFetch, "Bash(python3 tools/check_artifact.py:*)", "Bash(python3 tools/build_package.py:*)",
+            "Bash(python3 tools/eval_golden.py:*)", "Bash(mkdir:*)"]
+
+  tripsplit:
+    path: "../02. TripSplit"
+    isolation: worktree
+    base_branch: main
+    lanes:
+      feature: "/feature"
+      fix: "/fix"
+    setup: ["npm ci --prefer-offline --no-audit --no-fund"]
+    copy_untracked: [".env.local"]
+    checks: ["npm run lint", "npx next typegen", "npm run typecheck", "npm test", "npm run build"]
+    status: {kind: roadmap-table, path: docs/product/roadmap.md, section: "Release work and follow-ups"}
+    hard_stops: [completion, merge, release]
+    pre_approvable: [direction, requirements]
+    caps: {qa_rounds: 2}
+    budget_usd: 8
+    tools: [WebSearch, "Bash(npm run:*)", "Bash(npm test:*)", "Bash(npx vitest:*)", "Bash(npx eslint:*)",
+            "Bash(npx next typegen:*)", "Bash(npx tsc:*)", "Bash(supabase db reset --local:*)"]
+
+  homecrunch:
+    path: "../03. HomeCrunch"
+    isolation: worktree                 # falls back to in-place until the repo has a first commit
+    base_branch: main
+    lanes:
+      build: "/lead"
+    status: {kind: lead-status, path: artifacts/status.md}   # written by /lead after every run
+    hard_stops: [first-spec, first-architecture, completion, merge]
+    pre_approvable: [spec, architecture]  # revisions only; the first version always stops
+    caps: {qa_rounds: 2}
+    tools: ["Bash(npm:*)", "Bash(npx:*)", "Bash(node:*)", "Bash(mkdir:*)", "Bash(ls:*)"]
+
+  coffeenext:
+    path: "../04. CoffeeNext"
+    isolation: worktree
+    base_branch: main
+    lanes:
+      build: "/lead"
+    status: {kind: lead-status, path: artifacts/status.md}   # written by /lead after every run
+    hard_stops: [first-spec, first-architecture, completion, merge]
+    pre_approvable: [spec, architecture]
+    caps: {qa_rounds: 2}
+    tools: ["Bash(npm:*)", "Bash(npx:*)", "Bash(node:*)", "Bash(mkdir:*)", "Bash(ls:*)"]
+
+# Routing rules applied by `launch.py new`:
+# - Lane `research` always runs in Assessment, tagged with the named project ("about").
+# - A market, competitor, pricing, demand, benefit or metric question is research, whatever project it names.
+# - One active run per project; later tasks wait on the board.
