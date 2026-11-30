@@ -63,10 +63,9 @@ projects:
     hard_stops: [first-spec, first-architecture, completion, merge]
     pre_approvable: [spec, architecture]  # revisions only; the first version always stops
     caps: {qa_rounds: 2}
-    # Runs use worktrees from main, so a check may only name files committed to main. Once scripts/lint.py
-    # is committed, set: checks: ["python3 -I scripts/lint.py"]. Add the stack's commands after the first
-    # build slice records them under ## Checks.
-    checks: []
+    # Runs use worktrees from main, so a check may only name files committed to main (scripts/lint.py is,
+    # since PR #4). Add the stack's commands after the first build slice records them under ## Checks.
+    checks: ["python3 -I scripts/lint.py"]
     # Stack not chosen yet: enough to set up a Node project and test it. Widen once the architecture is approved.
     tools: ["Bash(npm init:*)", "Bash(npm install:*)", "Bash(npm ci:*)", "Bash(npm run:*)", "Bash(npm test:*)",
             "Bash(npx create-next-app:*)", "Bash(npx vitest:*)", "Bash(npx playwright:*)", "Bash(npx tsc:*)",
