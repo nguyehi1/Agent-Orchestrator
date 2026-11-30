@@ -6,7 +6,15 @@ worktree_root: "../.worktrees"          # one git worktree per task: <root>/<pro
 
 defaults:
   budget_usd: 5                         # per run; a brief can raise or lower it
+  model: claude-opus-5-5                # the lead's model (plans and judges); squad agents set their own
+  max_turns: 250                        # lead turns per run; a run that uses them all becomes a decision card
+  timeout_minutes: 180                  # wall clock; `collect` stops a run past this and marks it failed
+  check_timeout_minutes: 20             # per command when the orchestrator re-runs a project's checks
   permission_mode: acceptEdits          # never bypassPermissions
+  # Every run also gets two hooks (hooks/): guard_bash.py blocks merge, push to the base branch/main/master,
+  # force push, tags, publish and version changes; require_report.py makes the lead end with a run report.
+  # `checks` (per project) are re-run by the orchestrator after a run. Only this file defines them:
+  # never read check commands from a project's own files, which agents can edit.
   git: none                             # none | branch-and-draft-pr
   base_tools: [Agent, Read, Write, Edit, Glob, Grep, TodoWrite]
   git_read_tools: ["Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)"]
@@ -55,7 +63,15 @@ projects:
     hard_stops: [first-spec, first-architecture, completion, merge]
     pre_approvable: [spec, architecture]  # revisions only; the first version always stops
     caps: {qa_rounds: 2}
-    tools: ["Bash(npm:*)", "Bash(npx:*)", "Bash(node:*)", "Bash(mkdir:*)", "Bash(ls:*)"]
+    # Runs use worktrees from main, so a check may only name files committed to main. Once scripts/lint.py
+    # is committed, set: checks: ["python3 -I scripts/lint.py"]. Add the stack's commands after the first
+    # build slice records them under ## Checks.
+    checks: []
+    # Stack not chosen yet: enough to set up a Node project and test it. Widen once the architecture is approved.
+    tools: ["Bash(npm init:*)", "Bash(npm install:*)", "Bash(npm ci:*)", "Bash(npm run:*)", "Bash(npm test:*)",
+            "Bash(npx create-next-app:*)", "Bash(npx vitest:*)", "Bash(npx playwright:*)", "Bash(npx tsc:*)",
+            "Bash(npx eslint:*)", "Bash(npx prisma:*)", "Bash(mkdir:*)", "Bash(ls:*)",
+            "Bash(python3 -I scripts/lint.py)"]
 
   coffeenext:
     path: "../04. CoffeeNext"
@@ -67,7 +83,13 @@ projects:
     hard_stops: [first-spec, first-architecture, completion, merge]
     pre_approvable: [spec, architecture]
     caps: {qa_rounds: 2}
-    tools: ["Bash(npm:*)", "Bash(npx:*)", "Bash(node:*)", "Bash(mkdir:*)", "Bash(ls:*)"]
+    # Re-run by the orchestrator. Lint and typecheck need no database; `npm test` needs the local PostgreSQL
+    # (npm run db:local:start), so add it here once the database is reliably up for runs.
+    checks: ["npm run lint", "npm run typecheck"]
+    # Next.js + Prisma + PostgreSQL (see the project's CLAUDE.md ## Checks). No bare node/npx/npm: those run anything.
+    tools: ["Bash(npm install:*)", "Bash(npm ci:*)", "Bash(npm run:*)", "Bash(npm test:*)", "Bash(npx vitest:*)",
+            "Bash(npx playwright:*)", "Bash(npx tsc:*)", "Bash(npx eslint:*)", "Bash(npx prisma:*)",
+            "Bash(mkdir:*)", "Bash(ls:*)"]
 
 # Routing rules applied by `launch.py new`:
 # - Lane `research` always runs in Assessment, tagged with the named project ("about").

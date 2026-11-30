@@ -15,6 +15,15 @@ tags: []
 ## Results
 <!-- Pass/fail counts by level, coverage, and comparison to the exit criteria. -->
 
+## Criteria and evidence
+<!-- One row per criterion of the slice in artifacts/slices.json:
+     criterion id | pass or fail | evidence (test name, or screenshot path at 390px / 1280px) | note.
+     No partial passes. Any fail fails the slice. -->
+
+## Design comparison
+<!-- Per screen with a reference in design/: the reference path, the screenshots compared, and every
+     difference found. An unapproved difference is a defect. -->
+
 ## Defects
 <!-- Table: id | severity | description | status | story affected. -->
 

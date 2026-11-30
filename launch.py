@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Workspace orchestrator: start, track, resume and summarize headless project runs.
 
-  launch.py new <project> <lane> "<goal>" [--pre-approve a,b] [--decision "..."]... [--git none|branch-and-draft-pr]
-                                          [--budget N] [--about <project>]
+  launch.py new <project> <lane> "<goal>" [--done-when "..."]... [--out-of-scope "..."]... [--pre-approve a,b]
+                                          [--decision "..."]... [--git none|branch-and-draft-pr] [--budget N] [--about <project>]
   launch.py dispatch [--wait] [--dry-run] [--only <id>]   start queued tasks, one active run per project
-  launch.py collect                                        read finished runs, update the board
+  launch.py collect [--no-verify]                          read finished runs, stop runs past their time limit,
+                                                           re-run the project's checks, update the board
+  launch.py verify <id>                                    re-run the project's checks for a task now
   launch.py resume <id> "<owner's answers>" [--wait]      continue a stopped run in the same session
-  launch.py digest [--date YYYY-MM-DD]                     write digest/<date>.md from the board
+  launch.py digest [--date YYYY-MM-DD] [--no-verify]       write digest/<date>.md from the board, with metrics
   launch.py status                                         print the board
   launch.py overview [--quiet]                             every project's status and pending work -> digest/overview.md
   launch.py close <id> [--remove-worktree]                 mark a task closed after review or merge
@@ -21,15 +23,20 @@ import datetime as dt
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
 from pathlib import Path
 
-import yaml
+try:
+    import yaml
+except ImportError:
+    sys.exit(f"launch.py needs PyYAML, which {sys.executable} does not have: {sys.executable} -m pip install --user pyyaml")
 
 HERE = Path(__file__).resolve().parent
+HOOKS = HERE / "hooks"
 STATUSES_ACTIVE = {"running"}
 STATUSES_OPEN = {"queued", "running", "needs_decision"}
 REPORT_STATUSES = {"done", "needs_decision", "failed"}
@@ -38,7 +45,10 @@ HEADLESS_NOTE = (
     "This session runs headless, started by the workspace orchestrator. Nobody can answer questions "
     "mid-run, so never wait for input. When a decision belongs to the owner, or a hard stop is reached, "
     "stop the work and put the question in a decision card instead of asking. Honor the task brief: its "
-    "pre_approved stops, decisions, git permission and budget. Never merge, release or change a version. "
+    "done_when (the finish line), out_of_scope (never touch it; a needed change there is a decision card), "
+    "pre_approved stops, decisions, git permission and budget. Never merge, release or change a version; a "
+    "guard hook blocks those commands, so do not retry or work around a blocked command. "
+    "The orchestrator re-runs the project's checks itself after the run and compares them with your report. "
     "End your final message with the run report as a ```yaml fenced block (status, project, lane, slug, "
     "stage_reached, branch, pr, output, checks, qa_rounds, decision_cards; each card has question, options, "
     "recommendation, default_if_no_answer) and write nothing after it."
@@ -137,6 +147,8 @@ def cmd_new(ctx, a):
         "project": project,
         "lane": lane,
         "goal": a.goal,
+        "done_when": a.done_when or [],
+        "out_of_scope": a.out_of_scope or [],
         "pre_approved": [s for s in (a.pre_approve or "").split(",") if s],
         "decisions": a.decision or [],
         "git": a.git or ctx.setting(project, "git", "none"),
@@ -156,6 +168,8 @@ def cmd_new(ctx, a):
     })
     ctx.save_board(board)
     print(f"queued {tid} -> {project}/{lane}")
+    if not brief["done_when"]:
+        print("note: no --done-when given; the lead will have to guess the finish line")
 
 
 # ---------------------------------------------------------------- workspace for a run
@@ -210,13 +224,35 @@ def build_prompt(ctx, task, brief):
             f"{yaml.safe_dump(brief, sort_keys=False, allow_unicode=True).strip()}\n```")
 
 
+def protected_branches(ctx, name):
+    return sorted({"main", "master", ctx.setting(name, "base_branch", "main")})
+
+
+def hook_settings(ctx, name):
+    """Settings JSON for --settings: the hard-stop guard and the run-report check.
+
+    Passed on the command line because a new worktree is an untrusted folder, and Claude Code ignores
+    a project's own .claude/settings.json there. Hooks given with --settings still run (tested).
+    """
+    py = shlex.quote(sys.executable or "python3")
+    guard = f"{py} {shlex.quote(str(HOOKS / 'guard_bash.py'))}" + "".join(
+        f" --protect {shlex.quote(b)}" for b in protected_branches(ctx, name))
+    report = f"{py} {shlex.quote(str(HOOKS / 'require_report.py'))}"
+    return json.dumps({"hooks": {
+        "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": guard}]}],
+        "Stop": [{"hooks": [{"type": "command", "command": report}]}],
+    }})
+
+
 def base_cmd(ctx, task, brief, extra_dirs=(), extra_args=()):
     name = task["project"]
     cmd = [claude_bin(), "-p", None, "--output-format", "json",
            "--max-budget-usd", str(brief.get("budget_usd", 5)),
+           "--max-turns", str(ctx.setting(name, "max_turns", 250)),
            "--permission-mode", ctx.setting(name, "permission_mode", "acceptEdits"),
+           "--settings", hook_settings(ctx, name),
            "--append-system-prompt", HEADLESS_NOTE]
-    model = ctx.project(name).get("model")
+    model = ctx.setting(name, "model")
     if model:
         cmd += ["--model", model]
     for d in extra_dirs:
@@ -347,6 +383,73 @@ def parse_report(text):
     return None
 
 
+def run_minutes(run):
+    try:
+        return (dt.datetime.now() - dt.datetime.fromisoformat(run["started"])).total_seconds() / 60
+    except (KeyError, TypeError, ValueError):
+        return 0.0
+
+
+def card(question, options, recommendation, default="Stays stopped."):
+    return {"question": question, "options": options, "recommendation": recommendation, "default_if_no_answer": default}
+
+
+def verify_checks(ctx, task):
+    """Run the project's checks from projects.yaml in the run's folder, independently of the lead.
+
+    Only projects.yaml is used, never a list from the project's own files: an agent can edit those, and
+    the harness runs its checks without the run's tool limits.
+    """
+    name = task["project"]
+    cmds = list(ctx.setting(name, "checks", []) or [])
+    if not cmds:
+        return {"status": "not_configured", "at": now()}
+    cwd = Path(task.get("cwd") or "")
+    if not task.get("cwd") or not cwd.is_dir():
+        return {"status": "skipped", "reason": f"run folder missing: {cwd}", "at": now()}
+    n = len(task.get("runs") or []) or 1
+    log_path = ctx.home / "runs" / today() / f"{task['id']}.{n}.checks.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    limit = float(ctx.setting(name, "check_timeout_minutes", 20)) * 60
+    results = {}
+    with open(log_path, "a") as log:
+        for c in cmds:
+            log.write(f"\n$ {c}\n")
+            log.flush()
+            try:
+                r = subprocess.run(c, shell=True, cwd=cwd, stdout=log, stderr=subprocess.STDOUT,
+                                   stdin=subprocess.DEVNULL, timeout=limit)
+                results[c] = "pass" if r.returncode == 0 else f"fail (exit {r.returncode})"
+            except subprocess.TimeoutExpired:
+                results[c] = f"fail (over {limit / 60:.0f} min)"
+    ok = all(v == "pass" for v in results.values())
+    return {"status": "pass" if ok else "fail", "results": results, "log": str(log_path.relative_to(ctx.home)), "at": now()}
+
+
+def should_verify(report):
+    """Verify when the run claims to be done or reports check results (a build or fix reached completion)."""
+    if not isinstance(report, dict):
+        return False
+    return report.get("status") == "done" or bool(report.get("checks"))
+
+
+def apply_verification(task, result):
+    task["harness_checks"] = result
+    report = task.get("report") or {}
+    if result.get("status") != "fail":
+        return
+    failed = [c for c, v in result["results"].items() if v != "pass"]
+    claimed = report.get("checks")
+    c = card(f"The orchestrator re-ran the checks and these failed: {', '.join(failed)}. The run reported "
+             f"{claimed if claimed else 'no check results'}. The cause may be the code or the environment "
+             f"(for example a database that is not running); the log is {result['log']}. Resume the run to fix it?",
+             ["resume: make the failing checks pass", "I will look at the log first"],
+             "resume: make the failing checks pass")
+    report["status"] = "needs_decision"
+    report["decision_cards"] = [c] + list(report.get("decision_cards") or [])
+    task["status"], task["report"] = "needs_decision", report
+
+
 def cmd_collect(ctx, a=None):
     board = ctx.load_board()
     changed = 0
@@ -355,6 +458,19 @@ def cmd_collect(ctx, a=None):
             continue
         run = task["runs"][-1]
         if pid_alive(run["pid"]):
+            limit = float(ctx.setting(task["project"], "timeout_minutes", 180))
+            if run_minutes(run) <= limit:
+                continue
+            try:
+                os.killpg(run["pid"], signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+            run["finished"], run["timed_out"] = now(), True
+            task["status"], task["report"] = "failed", {
+                "status": "failed",
+                "reason": f"the run passed its {limit:.0f}-minute limit and was stopped; its work so far is in {task.get('cwd')}"}
+            changed += 1
+            print(f"{'failed':<15} {task['id']}  (timed out)")
             continue
         run["finished"] = now()
         out = ctx.home / run["out"]
@@ -369,9 +485,17 @@ def cmd_collect(ctx, a=None):
         task["cost_usd"] = round(task.get("cost_usd", 0) + (res.get("total_cost_usd") or 0), 4)
         run["subtype"] = res.get("subtype")
         report = parse_report(res.get("result", ""))
+        run["report_found"] = bool(report)
         sub = str(res.get("subtype") or "")
         if report:
             task["status"], task["report"] = report["status"], report
+            if should_verify(report) and not getattr(a, "no_verify", False):
+                print(f"verifying      {task['id']}: running the project's checks")
+                apply_verification(task, verify_checks(ctx, task))
+        elif "max_turns" in sub:
+            task["status"], task["report"] = "needs_decision", {"status": "needs_decision", "decision_cards": [card(
+                "The run used all of its turns before finishing. Resume it, or stop?",
+                ["resume", "stop"], "resume")]}
         elif "budget" in sub:
             task["status"], task["report"] = "needs_decision", {"status": "needs_decision", "decision_cards": [{
                 "question": "The run hit its budget before finishing. Raise the budget and resume, or stop?",
@@ -401,8 +525,71 @@ def rel(ctx, p):
         return str(p)
 
 
+def harness_line(t):
+    h = t.get("harness_checks") or {}
+    if not h:
+        return None
+    if h.get("status") == "not_configured":
+        return "orchestrator checks: none configured in projects.yaml"
+    if h.get("status") == "skipped":
+        return f"orchestrator checks: skipped ({h.get('reason')})"
+    return f"orchestrator checks: {h['status']}"
+
+
+def qa_count(value):
+    m = re.match(r"\s*(\d+)", str(value)) if value is not None else None
+    return int(m.group(1)) if m else None
+
+
+def metrics(tasks, since=None):
+    rows = [t for t in tasks if t.get("runs") and (since is None or str(t["runs"][0].get("started", "")) >= since)]
+    runs = [r for t in rows for r in t["runs"] if r.get("finished")]
+    finished = [t for t in rows if t["status"] in ("done", "closed")]
+    qa = [q for q in (qa_count((t.get("report") or {}).get("qa_rounds")) for t in rows) if q is not None]
+    cards = sum(len((t.get("report") or {}).get("decision_cards") or []) for t in rows)
+    harness = [((t.get("harness_checks") or {}).get("status")) for t in rows]
+    cost = sum(t.get("cost_usd", 0) or 0 for t in rows)
+    return {
+        "Tasks run": len(rows),
+        "Done or closed": len(finished),
+        "Waiting on you / failed": f"{sum(t['status'] == 'needs_decision' for t in rows)} / {sum(t['status'] == 'failed' for t in rows)}",
+        "Spent": f"${cost:.2f}",
+        "Cost per done or closed task": f"${cost / len(finished):.2f}" if finished else "n/a",
+        "QA rounds per task (avg)": f"{sum(qa) / len(qa):.1f}" if qa else "n/a",
+        "Decision cards per task": f"{cards / len(rows):.1f}" if rows else "n/a",
+        "Runs that ended without a run report": f"{sum(r.get('report_found') is False for r in runs)} of {len(runs)}",
+        "Runs stopped at the time limit": sum(bool(r.get("timed_out")) for r in runs),
+        "Orchestrator checks: pass / fail / not configured": (
+            f"{harness.count('pass')} / {harness.count('fail')} / {harness.count('not_configured')}"),
+    }
+
+
+def metrics_table(board):
+    week = (dt.date.today() - dt.timedelta(days=7)).isoformat()
+    recent, total = metrics(board["tasks"], week), metrics(board["tasks"])
+    L = ["## Metrics", "", "| | Last 7 days | All time |", "|---|---|---|"]
+    L += [f"| {k} | {recent[k]} | {total[k]} |" for k in total]
+    return L + [""]
+
+
+def cmd_verify(ctx, a):
+    board = ctx.load_board()
+    t = find(board, a.id)
+    if t["status"] == "running":
+        sys.exit(f"{a.id} is still running")
+    result = verify_checks(ctx, t)
+    if t.get("report"):
+        apply_verification(t, result)
+    else:
+        t["harness_checks"] = result
+    ctx.save_board(board)
+    print(f"{result['status']:<15} {a.id}" + (f"  log: {result['log']}" if result.get("log") else ""))
+    for c, v in (result.get("results") or {}).items():
+        print(f"  {v:<16} {c}")
+
+
 def cmd_digest(ctx, a):
-    cmd_collect(ctx)
+    cmd_collect(ctx, a)
     board = ctx.load_board()
     day = a.date or today()
     groups = {k: [] for k in ("needs_decision", "done", "failed", "running", "queued")}
@@ -424,6 +611,8 @@ def cmd_digest(ctx, a):
                 L.append(f"Stopped at: {r['stage_reached']}  ")
             if r.get("reason"):
                 L.append(f"Why: {r['reason']}  ")
+            if harness_line(t):
+                L.append(harness_line(t) + "  ")
             for i, c in enumerate(r.get("decision_cards") or [], 1):
                 if not isinstance(c, dict):
                     L.append(f"{i}. {c}")
@@ -449,6 +638,8 @@ def cmd_digest(ctx, a):
                 bits.append("checks: " + ", ".join(f"{k}={v}" for k, v in checks.items()))
             elif checks:
                 bits.append(f"checks: {checks}")
+            if harness_line(t):
+                bits.append(harness_line(t))
             bits.append(f"${t.get('cost_usd', 0):.2f}")
             L.append("- " + " · ".join(bits))
         L.append("")
@@ -462,6 +653,7 @@ def cmd_digest(ctx, a):
     for key, title in (("running", "Running"), ("queued", "Queued")):
         if groups[key]:
             L += [f"## {title}", ""] + [f"- {t['id']}: {t['goal']}" for t in groups[key]] + [""]
+    L += metrics_table(board)
     path = ctx.home / "digest" / f"{day}.md"
     path.write_text("\n".join(L).rstrip() + "\n")
     print(f"wrote {path.relative_to(ctx.home)}")
@@ -752,12 +944,15 @@ def cmd_stamp(ctx, a):
             sys.exit(f"kit has no agent {name}")
         body = src.read_text()
         refs_skills |= set(re.findall(r"skills/([a-z-]+)/SKILL\.md", body))
-        refs_templates |= set(re.findall(r"templates/([a-z-]+)\.md", body))
+        refs_templates |= set(re.findall(r"templates/([a-z-]+\.(?:md|json))", body))
         put(src, f".claude/agents/{name}.md")
+    for src in (kit / "project").rglob("*.md"):            # templates the /lead skeleton names (plan.md, slices.json)
+        refs_templates |= set(re.findall(r"templates/([a-z-]+\.(?:md|json))", src.read_text()))
+    refs_templates = {t for t in refs_templates if (kit / "templates" / t).exists()}
     for s in sorted(refs_skills):
         put(kit / "skills" / s / "SKILL.md", f"skills/{s}/SKILL.md")
     for t in sorted(refs_templates):
-        put(kit / "templates" / f"{t}.md", f"templates/{t}.md")
+        put(kit / "templates" / t, f"templates/{t}")
     for c in ("principles.md", "glossary.md"):
         put(kit / "constitution" / c, f"constitution/{c}")
     skel = kit / "project"
@@ -785,12 +980,17 @@ def main(argv=None):
     p.add_argument("--pre-approve"); p.add_argument("--decision", action="append")
     p.add_argument("--git", choices=["none", "branch-and-draft-pr"]); p.add_argument("--budget", type=float)
     p.add_argument("--about")
+    p.add_argument("--done-when", action="append", help="the finish line, one checkable condition per flag")
+    p.add_argument("--out-of-scope", action="append", help="what the run must not touch, one per flag")
     p = sub.add_parser("dispatch")
     p.add_argument("--wait", action="store_true"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--only")
-    sub.add_parser("collect")
+    p.add_argument("--no-verify", action="store_true", help="with --wait: skip the orchestrator's own checks")
+    p = sub.add_parser("collect"); p.add_argument("--no-verify", action="store_true")
     p = sub.add_parser("resume")
     p.add_argument("id"); p.add_argument("answers"); p.add_argument("--wait", action="store_true")
-    p = sub.add_parser("digest"); p.add_argument("--date")
+    p.add_argument("--no-verify", action="store_true")
+    p = sub.add_parser("digest"); p.add_argument("--date"); p.add_argument("--no-verify", action="store_true")
+    p = sub.add_parser("verify"); p.add_argument("id")
     sub.add_parser("status")
     p = sub.add_parser("overview"); p.add_argument("--quiet", action="store_true", help="only write the file")
     p = sub.add_parser("close"); p.add_argument("id"); p.add_argument("--remove-worktree", action="store_true")
@@ -801,7 +1001,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     ctx = Ctx(a.home, a.config)
     {"new": cmd_new, "dispatch": cmd_dispatch, "collect": cmd_collect, "resume": cmd_resume, "digest": cmd_digest,
-     "status": cmd_status, "overview": cmd_overview, "close": cmd_close, "cancel": cmd_cancel, "stamp": cmd_stamp}[a.cmd](ctx, a)
+     "status": cmd_status, "overview": cmd_overview, "close": cmd_close, "cancel": cmd_cancel, "stamp": cmd_stamp,
+     "verify": cmd_verify}[a.cmd](ctx, a)
 
 
 if __name__ == "__main__":

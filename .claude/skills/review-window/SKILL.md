@@ -7,8 +7,10 @@ description: Evening review. Collects finished runs, writes digest/<today>.md, p
 
 1. Run `python3 launch.py digest` and read `digest/<today>.md`.
 2. Present it in this order: decision cards first (numbered, each with options, the recommendation and
-   the default), then done items with their links, then failures with one line each. Keep it short;
-   link to files instead of quoting them.
+   the default), then done items with their links, then failures with one line each, then one line from
+   the Metrics table (spent, cost per finished task, runs without a report, orchestrator check failures).
+   Keep it short; link to files instead of quoting them. When the orchestrator's own checks failed on a
+   run that reported them passing, say so plainly: the run's claim was wrong.
 3. Take the owner's answers. Accept short forms ("1 yes, 2 recommended"). Restate each answer in a full
    sentence and resume each task with `python3 launch.py resume <id> "<answers>"`. A card the owner
    skips stays open.

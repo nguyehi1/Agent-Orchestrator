@@ -1,0 +1,41 @@
+{
+  "slices": [
+    {
+      "id": "S1",
+      "title": "<the story's outcome in a few words>",
+      "stories": ["US-1"],
+      "design_refs": ["design/<screen reference>"],
+      "status": "contract",
+      "contract": {
+        "status": "proposed",
+        "proposed_by": "engineer",
+        "agreed_by": null,
+        "notes": "What QA asked to change before agreeing, if anything."
+      },
+      "criteria": [
+        {
+          "id": "S1-C1",
+          "story": "US-1",
+          "text": "<one observable result, e.g. with no items, the list screen shows the empty state and the Add button>",
+          "check": "<how QA verifies it in the browser, e.g. e2e: open the list with no data at 390px and 1280px; read the screenshots>",
+          "passes": false,
+          "evidence": null
+        },
+        {
+          "id": "S1-C2",
+          "story": "US-1",
+          "text": "The screen matches its design reference at 390px and 1280px.",
+          "check": "Compare the e2e screenshots with the reference; any unapproved difference fails.",
+          "passes": false,
+          "evidence": null
+        }
+      ]
+    }
+  ],
+  "_rules": [
+    "status: todo | contract | building | qa | done | blocked; one slice in building or qa at a time.",
+    "The engineer proposes the contract; only QA sets contract.status to agreed (agreed_by: qa-engineer).",
+    "No code before the contract is agreed. Only QA sets passes and evidence, and only QA sets done.",
+    "Nobody edits an agreed criterion: a change is a new contract round."
+  ]
+}

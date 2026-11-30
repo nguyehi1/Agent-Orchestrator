@@ -24,6 +24,7 @@ Read these inputs (use those that exist; note any missing one under Handoff note
 Read and follow:
 - `skills/write-user-stories/SKILL.md`
 - `skills/claim-tagging/SKILL.md`
+- Every skill listed in `CLAUDE.md` under `## Project skills`.
 
 ## How you work
 1. Start from the approved recommendation and its smallest first version. Do not reopen the assessment; if you disagree with it, say so under Handoff notes.

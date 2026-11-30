@@ -14,13 +14,22 @@ interactively.
 | `artifacts/prd.md` | The spec: users, stories, acceptance criteria, metrics, scope |
 | `artifacts/architecture.md` | Stack, data model, boundaries, build plan; ADRs beside it |
 | `artifacts/status.md` | What is approved, decisions, what is built, what is open |
+| `artifacts/slices.json` | Each story's contract and criteria, graded pass or fail with evidence; only QA sets passes |
 | `assessment.md` | The approved assessment from the Assessment project, if this project came through it |
 | `.claude/agents/` | product-manager, architect, engineer, qa-engineer (add kit specialists when needed) |
 | `skills/`, `templates/`, `constitution/` | Playbooks, artifact templates and principles the agents read |
 
+## Project skills
+
+Skills specific to this project. Every agent reads and follows each one listed here, one per line as
+`` - `skills/<name>/SKILL.md`: <when it applies> ``. None yet.
+
 ## Checks
 
-None yet. The first build slice sets up the stack and records its test and build commands here.
+None yet. The first build slice sets up the stack and records its test, build and end-to-end commands here,
+one per line as `` - <name>: `<command>` ``. The end-to-end command drives the app in a real browser
+(Playwright) at phone (390 px) and desktop (1280 px) width and saves screenshots to `artifacts/screenshots/`.
+The orchestrator re-runs only the commands copied into this project's `checks` in its `projects.yaml`.
 
 ## Rules
 

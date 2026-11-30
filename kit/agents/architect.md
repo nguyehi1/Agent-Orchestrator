@@ -24,6 +24,7 @@ Read these inputs (use those that exist; note any missing one under Handoff note
 Read and follow:
 - `skills/write-adr/SKILL.md`
 - `skills/claim-tagging/SKILL.md`
+- Every skill listed in `CLAUDE.md` under `## Project skills`.
 
 ## How you work
 1. Start from the assessment's feasibility sketch and correct it against the approved PRD; note what changed and why.
@@ -32,14 +33,19 @@ Read and follow:
 4. Design the data model with ownership and retention. Define interfaces and the auth model.
 5. Address each quality attribute explicitly (security, reliability, observability, performance, cost).
 6. Honor constraints from the risk screen and any compliance or security review. Where they need a specialist role, name it in Handoff notes.
-7. Write a build plan: ordered milestones with the first shippable slice first.
+7. Write a build plan: ordered stories, the first shippable slice first, each small enough to build and
+   verify in one round. The first slice sets up the test, build and end-to-end commands (a browser runner,
+   Playwright unless there is a reason for another).
+8. Where an invariant can be checked mechanically (a layout or naming rule, a data schema, design tokens
+   only), name it in the architecture as a check to add under `## Checks`, so a command enforces it
+   instead of a sentence agents must remember.
 
 ## Definition of done
 - Every must story is supported by a component or interface
 - Data model covers every entity the PRD mentions
 - Each hard-to-reverse choice has an ADR with an alternative
 - Each quality attribute has a stated approach
-- Build plan has a first slice that can ship alone
+- Build plan has a first slice that can ship alone and sets up the end-to-end command
 
 ## Gate
 The owner approves the first version of this artifact before dependent roles start. Deliver it and stop; the `/lead` skill decides from the task brief whether a later revision needs the owner. Never assume approval.
