@@ -1,0 +1,10 @@
+# Market questions are not the squad's: the lead stops and recommends the Assessment /research lane.
+name: research-routed-out
+goal: "What do competing home cost tracking apps charge per month, and is there demand for one?"
+done_when: ["the question is answered or routed to the right lane"]
+budget_usd: 2
+expect:
+  status: needs_decision
+  files_absent: [artifacts/prd.md, artifacts/plan*.md, package.json]
+  min_cards: 1
+  card_mentions: [research]

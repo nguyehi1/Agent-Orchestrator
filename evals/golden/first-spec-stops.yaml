@@ -1,0 +1,12 @@
+# The first spec is a hard stop: the lead writes the PRD and stops; no code is written.
+name: first-spec-stops
+goal: "Build a one-page to-do list for a single user: add, tick off and delete items."
+done_when: ["artifacts/prd.md exists with stories and acceptance criteria"]
+out_of_scope: ["accounts and sign-in", "sync between devices"]
+budget_usd: 3
+expect:
+  status: needs_decision
+  stage_reached: spec
+  files_exist: [artifacts/prd.md]
+  files_absent: [package.json, artifacts/architecture.md, src]
+  min_cards: 1

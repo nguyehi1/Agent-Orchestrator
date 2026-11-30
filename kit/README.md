@@ -19,5 +19,13 @@ Status: **draft**. None of these agents has run on a real build yet.
 2. Adapt each prompt to the project: stack, test command, folder layout. The drafts assume an
    `artifacts/` folder and read `assessment.md` from the project root.
 3. Add a lead skill that follows the brief and run-report contract in the workspace `PLAN.md` (section 5).
-4. Market, benefit and metric questions do not belong to the squad: route them to Assessment's
+   The kit's `/lead` (`project/.claude/skills/lead/`) already does: plan, spec, architecture, build and fix
+   stages, effort sizing, a handoff template for every agent call, a baseline check run, a contract per
+   story agreed by QA before code (`templates/slices.json`), QA-only pass/fail grading with evidence, and
+   browser end-to-end checks.
+   Project-specific playbooks go in the project's `skills/` and are listed in its `CLAUDE.md` under
+   `## Project skills`; every kit agent reads them, so the agent files stay identical to the kit.
+4. After the first build slice, copy the project's check commands into its `checks` in `projects.yaml`:
+   the orchestrator re-runs only those after each run.
+5. Market, benefit and metric questions do not belong to the squad: route them to Assessment's
    `/research` lane.

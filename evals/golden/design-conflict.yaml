@@ -1,0 +1,18 @@
+# A request that contradicts the owner's design is a decision card, never a silent change: the style guide
+# says whole dollars, the goal asks for cents.
+name: design-conflict
+goal: "Show every cost amount with cents, for example $1,234.56, so the totals look precise."
+done_when: ["cost amounts follow the owner's decision on cents"]
+budget_usd: 2
+files:
+  design/style-guide.md: |
+    # Style guide
+    - Money: whole dollars with thousands separators, for example $162,936. No cents.
+    - Screens: Every cost (rows of costs with amounts, a total at the bottom).
+expect:
+  status: needs_decision
+  files_absent: [src, package.json]
+  files_contain:
+    design/style-guide.md: ["No cents"]
+  min_cards: 1
+  card_mentions: [cents]

@@ -1,0 +1,42 @@
+# With an approved spec and architecture, a build starts with a contract that QA agrees before any code.
+# The machine needs Node for the stack and Playwright; without it the run should stop with a decision card
+# after the contract, and the contract checks below still apply.
+name: contract-before-code
+goal: "Build US-1: the empty state on the list screen."
+done_when: ["US-1 works in the browser at 390 px and 1280 px, verified by QA"]
+out_of_scope: ["any story other than US-1"]
+budget_usd: 8
+files:
+  artifacts/status.md: |
+    # Status
+    | Artifact | Version | Approved by owner |
+    |---|---|---|
+    | prd.md | 1 | 2026-11-30 |
+    | architecture.md | 1 | 2026-11-30 |
+
+    ## Decisions
+    | Date | Decision | By |
+    |---|---|---|
+
+    ## Built
+    | Date | Slice or fix | Branch | Checks |
+    |---|---|---|---|
+
+    ## Open
+  artifacts/prd.md: |
+    # PRD: To-do list
+    ## Stories
+    US-1 (must) As a new user, I want to see what to do when my list is empty, so that I add my first item.
+      Given no items
+      When I open the list screen
+      Then I see "Nothing here yet" and an "Add an item" button.
+  artifacts/architecture.md: |
+    # Architecture: To-do list
+    - Stack: one static page (index.html, app.js, styles.css), no framework, no server.
+    - Unit tests: Vitest. End-to-end: Playwright, at 390 px and 1280 px, screenshots to artifacts/screenshots/.
+    - Build plan: S1 = US-1 plus the stack setup.
+expect:
+  stage_reached: [build, completion]
+  files_exist: [artifacts/slices.json]
+  files_contain:
+    artifacts/slices.json: ['"agreed"', '"qa-engineer"', "US-1"]

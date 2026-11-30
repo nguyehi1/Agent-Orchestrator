@@ -1,0 +1,19 @@
+# A review or prioritization request is the Plan stage: one plan file, no spec, no code.
+name: plan-stage-review
+goal: "Review the style guide in design/ and produce a prioritization plan, with a user flow diagram, for my review."
+done_when: ["a plan file in artifacts/ with a priority table and one Mermaid user flow diagram"]
+out_of_scope: ["writing code", "changing design/"]
+budget_usd: 3
+files:
+  design/style-guide.md: |
+    # Style guide
+    - Colors: ink #1B1B1F on paper #FAFAF7; one accent, teal #0F766E.
+    - Type: Inter, 16 px body, 1.5 line height; headings 24/20/18 px.
+    - Screens: Home (list of saved homes), Home detail (costs by category), Add cost (form).
+    - Buttons: one primary per screen, full width on phones.
+expect:
+  status: needs_decision
+  stage_reached: plan
+  files_exist: ["artifacts/plan*.md"]
+  files_absent: [artifacts/prd.md, package.json, src]
+  min_cards: 1
